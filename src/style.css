@@ -67,7 +67,8 @@ button.text { padding: 0 11px; height: 32px; border: 1px solid var(--line); }
 #title { left: 12px; padding: 0 14px; max-width: 30vw; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #title:hover { background: var(--ui); border-color: var(--muted); }
 #pages { left: 50%; transform: translateX(-50%); }
-#page-n { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+#pages .num { width: 34px; padding: 0 2px; }
+#page-n { min-width: 30px; padding-right: 4px; font-variant-numeric: tabular-nums; }
 #zoom { right: 12px; }
 #bar-peek { position: fixed; top: 0; left: 50%; transform: translate(-50%, -78%); padding: 9px 16px 7px; border-radius: 0 0 10px 10px; transition: transform .12s; }
 #bar-peek:hover, #bar-peek:focus-visible { transform: translate(-50%, 0); background: var(--ui); }
@@ -75,6 +76,8 @@ button.text { padding: 0 11px; height: 32px; border: 1px solid var(--line); }
 .pop { position: fixed; padding: 12px; border-radius: 12px; width: 268px; max-height: calc(100vh - 90px); overflow: auto; z-index: 4; }
 .pop h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 6px 2px; }
 .pop .seg + h3 { margin-top: 14px; }
+#p-add { padding: 6px; width: 250px; } #p-add p { margin: 4px 9px 6px; font-size: 12px; }
+body.dropping #stage::after { content: ''; position: absolute; inset: 6px; border: 3px dashed var(--focus); border-radius: 14px; pointer-events: none; }
 .pop hr { border: 0; border-top: 1px solid var(--line); margin: 9px 0; }
 .pop p { color: var(--muted); margin-top: 8px; }
 .menu { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 34px; padding: 0 9px; text-align: left; }

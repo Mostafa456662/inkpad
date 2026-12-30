@@ -21,7 +21,7 @@ jobs:
       - name: Test on Windows
         run: |
           node test/shapes.js
-          for g in ink edit files library; do npx electron test/e2e.js $g; done
+          for g in ink edit files library pictures; do npx electron test/e2e.js $g; done
       - run: npm run dist:win
       - uses: actions/upload-artifact@v4
         with: { name: Inkpad-Windows, path: dist/*.exe }

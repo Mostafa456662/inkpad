@@ -1,5 +1,5 @@
 // Drives the real app with simulated pen input. `npm test` runs all groups;
-// `electron test/e2e.js ink|edit|files|library|perf|shots` runs one.
+// `electron test/e2e.js ink|edit|files|library|pictures|perf|shots` runs one.
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'inkpad-test-'));
@@ -11,7 +11,7 @@ app.setPath('userData', path.join(tmp, 'data'));
 require('../src/main.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let w, failed = 0, group = '';
-const only = process.argv.find((a) => ['ink', 'edit', 'files', 'library', 'perf', 'shots'].includes(a));
+const only = process.argv.find((a) => ['ink', 'edit', 'files', 'library', 'pictures', 'perf', 'shots'].includes(a));
 const js = (c) => w.webContents.executeJavaScript(c);
 const cdp = (m, p) => w.webContents.debugger.sendCommand(m, p);
 const mouse = (type, x, y, o = {}) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen', force: 0.5, ...o });
@@ -209,6 +209,116 @@ app.whenReady().then(async () => {
     await menu('Mathematics', process.platform === 'darwin' ? 'Move to Trash' : 'Move to Recycle Bin'); await sleep(200);
     assert.equal(trashed, path.join(B, 'Mathematics')); assert.equal(await count(), 0);
     await js(`$('lib').close()`);
+  });
+
+  group = 'pictures';
+  // A real two-page PDF: a white page with black text, and a black slide.
+  const makePdf = () => {
+    const page = (n, body) => [`<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 400]/Contents ${n} 0 R/Resources<</Font<</F 7 0 R/S 8 0 R>>>>>>`, `<</Length ${body.length}>>stream\n${body}\nendstream`];
+    const [a, b] = page(4, '0 g 100 100 200 100 re f BT /F 30 Tf 60 330 Td (Cell biology) Tj ET BT /S 40 Tf 400 200 Td (abpS) Tj ET'), [c, d] = page(6, '0 g 0 0 600 400 re f 1 g 100 100 200 100 re f');
+    const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Count 2/Kids[3 0 R 5 0 R]>>', a, b, c, d, '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>', '<</Type/Font/Subtype/Type1/BaseFont/Symbol>>'];
+    let t = '%PDF-1.4\n'; const off = objs.map((o, i) => { const at = t.length; t += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; }), x = t.length;
+    return Buffer.from(t + `xref\n0 9\n0000000000 65535 f \n${off.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size 9/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`, 'latin1');
+  };
+  const until = async (c, what) => { for (let i = 0; i < 100; i++) { if (await js(c)) return; await sleep(50); } throw new Error('Timed out: ' + what); };
+  const add = async (name, buf) => js(`addFiles([{name:${JSON.stringify(name)},bytes:Uint8Array.from(atob('${buf.toString('base64')}'),c=>c.charCodeAt(0))}])`);
+  const pixel = (c, wx, wy) => js(`(()=>{const v=view(),d=ctx.${c}.getImageData(Math.round((${wx}-v.x)*v.s*dpr),Math.round((${wy}-v.y)*v.s*dpr),1,1).data;return[...d]})()`);
+  const settled = async () => { await sleep(700); await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))'); };
+  const { nativeImage } = require('electron');
+  const photo = (wd = 200, h = 100, rgb = [200, 120, 40]) => { const b = Buffer.alloc(wd * h * 4); for (let i = 0; i < b.length; i += 4) { b[i] = rgb[2]; b[i + 1] = rgb[1]; b[i + 2] = rgb[0]; b[i + 3] = 255; } return nativeImage.createFromBitmap(b, { width: wd, height: h }).toPNG(); };
+  // World points on a 800 x 533 page: a PDF point (x, y) is at (x, 400 - y) * 4/3.
+  await test('a PDF becomes pages, is drawn, and its colours follow the board', async () => {
+    await add('slides.pdf', makePdf());
+    assert.equal(await js('doc.pages.length'), 2); assert.equal(await js('cur'), 0); assert.equal(await js('pics()[0].w'), 800);
+    await settled();
+    assert((await pixel('paper', 266, 333))[0] < 20, 'box is black'); assert((await pixel('paper', 700, 100))[0] > 250, 'page is white');
+    const dark = (x, y, w2, h) => js(`(()=>{const v=view(),k=v.s*dpr,d=ctx.paper.getImageData((${x}-v.x)*k,(${y}-v.y)*k,${w2}*k,${h}*k).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]<100)n++;return n/(d.length/4)})()`);
+    const text = await dark(80, 60, 260, 36), greek = await dark(533, 230, 120, 40); assert(greek > 0.05, 'Greek letters are drawn ' + greek);
+    assert(text > 0.05 && text < 0.6, 'text is drawn ' + text); await shot('pdf');
+    await key('d', 'KeyD'); await settled();
+    assert((await pixel('paper', 700, 100))[0] < 40, 'white page went dark'); assert((await pixel('paper', 266, 333))[0] > 200, 'black box went light'); await shot('pdf-dark');
+    await js(`set.match=false,redraw()`); await settled(); assert((await pixel('paper', 700, 100))[0] > 250, 'original colours'); await js(`set.match=true,redraw()`);
+    await key('d', 'KeyD'); await key('PageDown', 'PageDown').catch(() => {}); await js('goPage(1)'); await settled();
+    assert((await pixel('paper', 700, 100))[0] > 240, 'black slide is light on a light board'); await js('goPage(0)');
+  });
+  await test('ink goes on top, the eraser and Select leave the PDF alone, Clear keeps it', async () => {
+    await js(`setTool('pen')`); const [x, y] = await js('(()=>{const v=view();return[(266-v.x)*v.s,(333-v.y)*v.s]})()');
+    await js(`set.colours.pen[1]='#d6402f',pickSlot(1),setWidth(12)`); await stroke(line(x - 80, y, x + 80, y)); await js('pickSlot(0),setWidth(4)');
+    assert((await pixel('ink', 266, 333))[3] > 200, 'ink over the box');
+    await key('a', 'KeyA', MOD); await js(`run('selectAll')`); assert.equal(await js('sel.size'), 1);
+    await js(`setTool('eraser')`); await stroke(line(x - 90, y, x + 90, y, 30)); assert.equal(await count(), 0); assert.equal(await js('pics().length'), 1);
+    await js(`setTool('pen')`); await stroke(line(x - 80, y, x + 80, y)); await js(`run('clearPage')`); assert.equal(await count(), 0); assert.equal(await js('pics().length'), 1);
+    await js(`run('undo')`); assert.equal(await count(), 1);
+  });
+  await test('images: add, move, resize, duplicate, delete, undo', async () => {
+    await js('goPage(1)'); await add('photo.png', photo());
+    assert.equal(await js('sel.size'), 1); assert.equal(await js('set.tool'), 'lasso'); await settled();
+    const b = () => js('(()=>{const v=view(),b=boxOf(onePic());return[(b[0]-v.x)*v.s,(b[1]-v.y)*v.s,(b[2]-v.x)*v.s,(b[3]-v.y)*v.s]})()');
+    let r = await b(); await shot('image');
+    await stroke(line((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, (r[0] + r[2]) / 2 - 60, (r[1] + r[3]) / 2 + 40, 6));
+    let n = await b(); assert(Math.abs(n[0] - r[0] + 60) < 1 && Math.abs(n[1] - r[1] - 40) < 1, 'moved');
+    await stroke(line(n[2], n[3], n[2] + (n[2] - n[0]), n[3] + (n[3] - n[1]), 8)); r = await b();
+    assert(Math.abs((r[2] - r[0]) / (n[2] - n[0]) - 2) < 0.05, 'twice as wide'); assert(Math.abs((r[2] - r[0]) / (r[3] - r[1]) - 2) < 0.01, 'proportions kept'); assert(Math.abs(r[0] - n[0]) < 1, 'far corner stayed');
+    await settled(); const [mx, my] = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2], at = await js(`(()=>{const v=view();return[${mx}/v.s+v.x,${my}/v.s+v.y]})()`);
+    assert(Math.abs((await pixel('paper', ...at))[0] - 200) < 6, 'photo keeps its colours'); await js('restyle({dark:true})'); await settled(); assert(Math.abs((await pixel('paper', ...at))[0] - 200) < 6, 'also on the dark board'); await js('restyle({dark:false})');
+    await js('clearSel()'); await stroke([[mx, my], [mx, my]]); assert.equal(await js('!!onePic()'), true, 'a tap selects it');
+    await key('d', 'KeyD', MOD); assert.equal(await js('pics().length'), 3); await key('Backspace', 'Backspace'); assert.equal(await js('pics().length'), 2);
+    await js(`run('undo'),run('undo')`); assert.equal(await js('pics().length'), 2); await js('clearSel()');
+  });
+  const paste = (parts) => js(`(()=>{const d=new DataTransfer();${parts};document.body.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))})()`);
+  const asFile = (name, type, buf) => `new File([Uint8Array.from(atob('${buf.toString('base64')}'),c=>c.charCodeAt(0))],'${name}',{type:'${type}'})`;
+  await test('pasting: a copied screenshot, and copied drawings', async () => {
+    const n = await js('pics().length'); await paste(`d.items.add(${asFile('image.png', 'image/png', photo(300, 120))})`);
+    await until(`pics().length===${n + 1}`, 'pasted image');
+    await js(`(()=>{const d=new DataTransfer();document.body.dispatchEvent(new ClipboardEvent('copy',{clipboardData:d,bubbles:true,cancelable:true}));window.kinds=[...d.types]})()`);
+    assert.deepEqual(await js('kinds'), ['application/x-inkpad']); await paste(`d.setData('application/x-inkpad','1')`); assert.equal(await js('pics().length'), n + 2);
+    await js(`run('undo'),run('undo')`); assert.equal(await js('pics().length'), n);
+  });
+  await test('dropping files lands them at the pointer', async () => {
+    const n = await js('pics().length'); await js(`(()=>{const d=new DataTransfer();d.items.add(${asFile('a.png', 'image/png', photo())});dispatchEvent(new DragEvent('drop',{dataTransfer:d,clientX:400,clientY:300,bubbles:true,cancelable:true}))})()`);
+    await until(`pics().length===${n + 1}`, 'dropped image'); const c = await js('(()=>{const v=view(),b=boxOf(onePic());return[((b[0]+b[2])/2-v.x)*v.s,((b[1]+b[3])/2-v.y)*v.s]})()'); assert(Math.abs(c[0] - 400) < 1 && Math.abs(c[1] - 300) < 1);
+  });
+  await test('unreadable files say so and change nothing', async () => {
+    const before = await js('serialise(doc)'); await add('notes.docx', Buffer.from('PK not a picture')); assert.equal(await js('serialise(doc)'), before); assert((await js(`$('toast').textContent`)).includes('Could not read'));
+    await add('broken.pdf', Buffer.from('%PDF-1.4 nothing here')); assert.equal(await js('serialise(doc)'), before);
+  });
+  if (process.platform === 'darwin') await test('iPhone photos (HEIC) can be added', async () => {
+    const a = path.join(tmp, 'p.png'), h = path.join(tmp, 'p.heic'); fs.writeFileSync(a, photo(320, 240)); require('child_process').execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', a, '--out', h], { stdio: 'ignore' });
+    const n = await js('pics().length'); await add('p.heic', fs.readFileSync(h)); assert.equal(await js('pics().length'), n + 1);
+  });
+  await test('pictures are saved inside the notebook and come back', async () => {
+    assert.equal(await js('save()'), true); const p = await js('file.path'), raw = JSON.parse(fs.readFileSync(p, 'utf8')), strip = 'serialise(doc).replace(/"id":"[^"]*"/g,"")', before = await js(strip);
+    assert.equal(raw.v, 2); assert.equal(Object.keys(raw.assets).length, await js('assetsOf(doc).length'));
+    await js('newNotebook()'); await js(`openPath(${JSON.stringify(p)})`); assert.equal(await js(strip), before);
+    await js('goPage(0)'); await settled(); assert((await pixel('paper', 266, 333))[0] < 20, 'PDF drawn after reopening');
+    await js('dirty=true,save()'); assert.deepEqual(JSON.parse(fs.readFileSync(p, 'utf8')).assets, raw.assets);
+  });
+  await test('exports include the PDF, the images and the ink', async () => {
+    const out = path.join(tmp, 'pic'); require('electron').dialog.showSaveDialog = async (_w, o) => ({ filePath: out + path.extname(o.defaultPath) });
+    await js(`setTool('hl'),setWidth(40),goPage(0)`); const v = await js('({...view()})'), sx = (x) => (x - v.x) * v.s, sy = (y) => (y - v.y) * v.s; await stroke(line(sx(80), sy(78), sx(300), sy(78)));
+    await js('exportPng()'); await js('exportPdf()'); if (shots) for (const e of ['.png', '.pdf']) fs.copyFileSync(out + e, path.join(shots, 'export-pictures' + e));
+    const img = nativeImage.createFromPath(out + '.png'), s = img.getSize(), bm = img.toBitmap(), k = s.width / 800, px = (x, y) => { const i = (Math.round(y * k) * s.width + Math.round(x * k)) * 4; return [bm[i + 2], bm[i + 1], bm[i]]; };
+    assert(Math.abs(s.width / s.height - 1.5) < 0.02, `page size kept ${s.width}x${s.height}`); assert(px(200, 300)[0] < 30, 'PDF box'); assert(px(700, 480)[0] > 250);
+    const hl = px(292, 92); assert(hl[0] > 240 && hl[2] < 200, 'highlight ' + hl);
+    await add('again.pdf', fs.readFileSync(out + '.pdf')); assert.equal(await js('pics().length'), 1, 'our own PDF can be added back');
+  });
+  await test('typing a page number goes there', async () => { await click('#page-num'); await cdp('Input.insertText', { text: '2' }); await key('Enter', 'Enter'); assert.equal(await js('cur'), 1); });
+  await test('a screenshot is cropped to the part dragged over and lands on the page; Esc cancels', async () => {
+    const { desktopCapturer, screen, systemPreferences } = require('electron'), D = screen.getPrimaryDisplay(), all = screen.getAllDisplays();
+    if (systemPreferences.getMediaAccessStatus) systemPreferences.getMediaAccessStatus = () => 'granted';
+    const W2 = D.size.width, H2 = D.size.height, b = Buffer.alloc(W2 * H2 * 4, 255); // left half red, right half white
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2 / 2; x++) { const i = (y * W2 + x) * 4; b[i] = 30; b[i + 1] = 30; b[i + 2] = 200; }
+    const thumbnail = nativeImage.createFromBitmap(b, { width: W2, height: H2 }); desktopCapturer.getSources = async () => all.map((d) => ({ display_id: String(d.id), thumbnail }));
+    const overlay = async () => { for (let i = 0; i < 100; i++) { const o = BrowserWindow.getAllWindows().filter((x) => x !== w && x.isVisible()); if (o.length === all.length) return o.find((x) => x.getBounds().x === D.bounds.x) || o[0]; await sleep(50); } throw new Error('no overlay'); };
+    const n = await js('pics().length'); js('snip()'); let o = await overlay(); assert.equal(w.isVisible(), false, 'Inkpad stepped aside'); await sleep(300);
+    const fire = (t, x, y) => o.webContents.sendInputEvent({ type: t, x, y, button: 'left', clickCount: 1 });
+    fire('mouseDown', W2 / 2 - 200, 200); fire('mouseMove', W2 / 2, 260); fire('mouseMove', W2 / 2 + 100, 350); await sleep(150);
+    if (shots) fs.writeFileSync(path.join(shots, 'snip-overlay.png'), (await o.webContents.capturePage()).toPNG());
+    fire('mouseUp', W2 / 2 + 100, 350); await until(`pics().length===${n + 1}`, 'screenshot placed'); assert.equal(w.isVisible(), true); assert.equal(BrowserWindow.getAllWindows().length, 1);
+    const r = await js('(()=>{const p=onePic();return p.w/p.h})()'); assert(Math.abs(r - 2) < 0.03, 'shape ' + r); await settled();
+    const q = await js('(()=>{const b=boxOf(onePic());return[b[0]+(b[2]-b[0])*.3,b[0]+(b[2]-b[0])*.9,(b[1]+b[3])/2]})()'); const l = await pixel('paper', q[0], q[2]), rr = await pixel('paper', q[1], q[2]); assert(l[0] > 180 && l[2] < 60 && rr[2] > 240, `colours ${l} ${rr}`);
+    js('snip()'); o = await overlay(); await sleep(200); o.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); for (let i = 0; i < 60 && !w.isVisible(); i++) await sleep(50);
+    assert.equal(w.isVisible(), true); assert.equal(await js('pics().length'), n + 1);
   });
 
   group = 'perf';

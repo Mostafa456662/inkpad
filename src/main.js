@@ -1,6 +1,10 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, shell, clipboard, nativeImage } = require('electron');
 const fs = require('fs/promises');
+const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+const takeScreenshot = require('./screenshot.js');
 
 const isMac = process.platform === 'darwin';
 const EXT = '.inkpad';
@@ -97,8 +101,62 @@ ipcMain.handle('move', async (_e, from, dir) => {
   await fs.rename(from, to);
   return to;
 });
-ipcMain.handle('load', (_e, p) => fs.readFile(checkPath(p), 'utf8'));
-ipcMain.handle('save', async (_e, p, name, text, dir) => {
+// PDFs and images live inside the notebook file, so it can be moved or shared as one piece.
+// They are held here, named by their contents, and the page only refers to them.
+const assets = new Map(); // id -> { type, data (base64) }
+const ASSET_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+ipcMain.handle('addAsset', (_e, type, bytes) => {
+  if (!ASSET_TYPES.includes(type)) throw new Error('Unknown file type');
+  const buf = Buffer.from(bytes), id = crypto.createHash('sha256').update(buf).digest('hex');
+  if (!assets.has(id)) assets.set(id, { type, data: buf.toString('base64') });
+  return id;
+});
+ipcMain.handle('asset', (_e, id) => {
+  const a = assets.get(id);
+  if (!a) throw new Error('Missing file');
+  return { type: a.type, bytes: new Uint8Array(Buffer.from(a.data, 'base64')) };
+});
+// `keep` lists files the clipboard still needs from the notebook being closed.
+ipcMain.handle('load', async (_e, p, keep) => {
+  const text = await fs.readFile(checkPath(p), 'utf8');
+  let out = text, found = {};
+  if (text.includes('"assets":')) {
+    const d = JSON.parse(text);
+    found = d.assets || {}; delete d.assets;
+    out = JSON.stringify(d);
+  }
+  for (const id of assets.keys()) if (!(keep || []).includes(id)) assets.delete(id);
+  for (const [id, a] of Object.entries(found)) if (/^[0-9a-f]{64}$/.test(id) && a && ASSET_TYPES.includes(a.type) && typeof a.data === 'string') assets.set(id, { type: a.type, data: a.data });
+  return out;
+});
+ipcMain.handle('importDialog', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDFs and images', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', ...(isMac ? ['heic', 'heif'] : [])] }] });
+  if (r.canceled) return [];
+  return Promise.all(r.filePaths.map(async (p) => ({ name: path.basename(p), bytes: new Uint8Array(await fs.readFile(p)) })));
+});
+// iPhone photos: the Mac can read them, the page cannot.
+ipcMain.handle('fromHeic', async (_e, bytes) => {
+  if (!isMac) throw new Error('Not supported here');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'inkpad-')), a = path.join(dir, 'in.heic'), b = path.join(dir, 'out.jpg');
+  try {
+    await fs.writeFile(a, Buffer.from(bytes));
+    await new Promise((ok, no) => execFile('/usr/bin/sips', ['-s', 'format', 'jpeg', a, '--out', b], (e) => (e ? no(e) : ok())));
+    return new Uint8Array(await fs.readFile(b));
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+const PDF_DATA = { cMapUrl: 'cmaps', standardFontDataUrl: 'fonts', wasmUrl: 'wasm' };
+ipcMain.handle('pdfData', async (_e, kind, name) => {
+  if (!Object.hasOwn(PDF_DATA, kind) || !/^[\w.-]+$/.test(name)) throw new Error('Unknown file');
+  return new Uint8Array(await fs.readFile(path.join(__dirname, 'pdfjs', PDF_DATA[kind], name)));
+});
+ipcMain.handle('paste', () => win.webContents.paste());
+ipcMain.handle('screenshot', () => takeScreenshot(win));
+ipcMain.handle('save', async (_e, p, name, text, dir, used) => {
+  if (used && used.length) {
+    // Better to fail loudly than to save a notebook with holes in it.
+    const parts = used.map((id) => { const a = assets.get(id); if (!a) throw new Error('Missing file'); return `"${id}":{"type":"${a.type}","data":"${a.data}"}`; });
+    text = `${text.slice(0, -1)},"assets":{${parts.join(',\n')}}}`;
+  }
   if (!p) {
     dir = inLibrary(dir, true);
     await fs.mkdir(dir, { recursive: true });
@@ -165,7 +223,7 @@ function buildMenu() {
   const sep = { type: 'separator' };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(isMac ? [{ label: 'Inkpad', submenu: [{ role: 'about' }, sep, item('Keyboard Shortcuts…', 'shortcuts'), sep, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, sep, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: [item('New Notebook', 'newNotebook'), item('Open…', 'open'), sep, item('Export Page as PNG…', 'exportPng'), item('Export Notebook as PDF…', 'exportPdf'), sep, isMac ? { role: 'close' } : { role: 'quit' }] },
+    { label: 'File', submenu: [item('New Notebook', 'newNotebook'), item('Open…', 'open'), sep, item('Add PDF or Image…', 'importFile'), item('Take Screenshot', 'screenshot'), sep, item('Export Page as PNG…', 'exportPng'), item('Export Notebook as PDF…', 'exportPdf'), sep, isMac ? { role: 'close' } : { role: 'quit' }] },
     { label: 'Edit', submenu: [item('Undo', 'undo'), item('Redo', 'redo'), sep, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, item('Select All', 'selectAll'), sep, item('Clear Page', 'clearPage')] },
     { label: 'View', submenu: [item('Zoom In', 'zoomIn'), item('Zoom Out', 'zoomOut'), item('Actual Size', 'zoomReset'), item('Fit Drawing', 'zoomFit'), sep, item('Show or Hide Toolbar', 'toggleBar'), item('Full Screen', 'fullscreen'), ...(isMac ? [] : [sep, item('Keyboard Shortcuts…', 'shortcuts')])] },
     ...(isMac ? [{ role: 'windowMenu' }] : []),
