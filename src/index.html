@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+<title>Inkpad</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage" aria-label="Drawing board">
+  <canvas id="c-paper"></canvas><canvas id="c-hl"></canvas><canvas id="c-ink"></canvas><canvas id="c-live"></canvas>
+</div>
+<div id="ring" hidden></div>
+
+<div id="bar" class="panel" role="toolbar" aria-label="Drawing tools">
+  <div class="group" id="tools"></div>
+  <i class="sep"></i>
+  <div class="group" id="ctx-width">
+    <input type="range" id="width" min="0" max="1000" aria-label="Stroke width">
+    <label class="num"><input id="width-num" inputmode="decimal" aria-label="Stroke width in pixels"><span>px</span></label>
+    <button id="b-brush" data-tip="Opacity, smoothing, pressure" aria-label="Brush settings"></button>
+  </div>
+  <i class="sep"></i>
+  <div class="group" id="ctx">
+    <div id="swatches" class="group"></div>
+    <div id="erase-mode" class="seg" hidden>
+      <button data-mode="part">Part of a line</button><button data-mode="whole">Whole line</button>
+    </div>
+    <span id="sel-hint" hidden>Circle something to select it</span>
+  </div>
+  <i class="sep"></i>
+  <div class="group">
+    <button id="b-undo" data-act="undo" aria-label="Undo"></button>
+    <button id="b-redo" data-act="redo" aria-label="Redo"></button>
+  </div>
+  <i class="sep"></i>
+  <div class="group">
+    <button id="b-dark" data-act="darkBoard" aria-label="Dark or light board"></button>
+    <button id="b-fs" data-act="fullscreen" aria-label="Full screen"></button>
+    <button id="b-more" data-tip="Paper, export, settings" aria-label="More"></button>
+  </div>
+</div>
+<button id="bar-peek" class="panel" hidden>Show toolbar</button>
+
+<button id="title" class="panel corner"></button>
+<div id="pages" class="panel corner">
+  <button id="b-prev" aria-label="Previous page"></button><span id="page-n"></span><button id="b-next" aria-label="Next page"></button>
+</div>
+<div id="zoom" class="panel corner">
+  <button id="b-zout" aria-label="Zoom out"></button>
+  <label class="num bare"><input id="zoom-num" inputmode="decimal" aria-label="Zoom percent"><span>%</span></label>
+  <button id="b-zin" aria-label="Zoom in"></button>
+</div>
+
+<div id="sel-float" class="panel group" hidden><button id="b-dup" class="text">Duplicate</button><button id="b-del" class="text">Delete</button></div>
+<div id="p-brush" class="panel pop" hidden></div>
+<div id="p-colour" class="panel pop" hidden>
+  <div class="row"><input type="color" id="col-pick" aria-label="Pick a colour"><label class="num wide"><input id="col-hex" aria-label="Colour code" maxlength="7" spellcheck="false"></label></div>
+  <p>Changes the selected colour slot.</p>
+</div>
+<div id="p-more" class="panel pop" hidden>
+  <h3>Paper</h3>
+  <div class="seg" id="paper-kind"><button data-k="blank">Blank</button><button data-k="ruled">Ruled</button><button data-k="grid">Grid</button><button data-k="dots">Dots</button></div>
+  <h3>Pen side button</h3>
+  <div class="seg" id="side-btn"><button data-k="erase">Erase</button><button data-k="pan">Move page</button><button data-k="none">Off</button></div>
+  <h3>Hold still to tidy lines and shapes</h3>
+  <div class="seg" id="snap-on"><button data-k="1">On</button><button data-k="">Off</button></div>
+  <hr>
+  <button class="menu" data-act="exportPdf">Export notebook as PDF</button>
+  <button class="menu" data-act="exportPng">Export page as image</button>
+  <button class="menu" data-act="copyPage">Copy page as image</button>
+  <hr>
+  <button class="menu" data-act="clearPage">Clear page</button>
+  <button class="menu" data-act="deletePage">Delete page</button>
+  <hr>
+  <button class="menu" data-act="shortcuts">Keyboard shortcuts</button>
+</div>
+<dialog id="lib" class="panel" aria-label="Notebooks">
+  <header><nav id="crumbs" aria-label="Folder path"></nav><button id="lib-close" class="x" aria-label="Close"></button></header>
+  <div class="row" id="lib-tools">
+    <label class="num wide"><input id="lib-find" type="text" placeholder="Search all notebooks" aria-label="Search all notebooks" spellcheck="false"></label>
+    <button id="lib-folder" class="text">New folder</button><button id="lib-new" class="text main">New notebook</button>
+  </div>
+  <div id="lib-list" tabindex="-1" autofocus></div>
+  <div id="lib-menu" class="panel" hidden></div>
+  <footer>
+    <div id="lib-foot" class="row"><button class="text" id="lib-open">Open a file</button><button class="text" id="lib-reveal">Show in folder</button></div>
+    <div id="lib-moving" class="row" hidden><span></span><button class="text" id="move-cancel">Cancel</button><button class="text main" id="move-here">Move here</button></div>
+  </footer>
+</dialog>
+<dialog id="keys" class="panel">
+  <header><h2>Keyboard shortcuts</h2><button id="keys-close" class="x" aria-label="Close"></button></header>
+  <p id="keys-msg">Click a shortcut, then press the new keys. Tablet express keys work too, if they send keystrokes.</p>
+  <div id="keys-list" tabindex="-1" autofocus></div>
+  <footer><button id="keys-reset" class="text">Restore defaults</button></footer>
+</dialog>
+<div id="toast" class="panel" role="status" popover="manual"></div>
+<script src="geometry.js"></script>
+<script src="shapes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

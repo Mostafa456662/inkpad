@@ -1,0 +1,31 @@
+name: Windows build
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: Test on Windows
+        run: |
+          node test/shapes.js
+          for g in ink edit files library; do npx electron test/e2e.js $g; done
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with: { name: Inkpad-Windows, path: dist/*.exe }
+      - name: Add to the release
+        if: github.ref_type == 'tag'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release upload "$GITHUB_REF_NAME" dist/Inkpad-Setup-*.exe --clobber

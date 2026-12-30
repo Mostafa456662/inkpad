@@ -9,16 +9,57 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "electron test/e2e.js",
+    "test": "sh test/all.sh",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win"
   },
   "build": {
     "appId": "app.inkpad.desktop",
-    "files": ["src/**/*"],
-    "fileAssociations": [{ "ext": "inkpad", "name": "Inkpad Notebook", "role": "Editor" }],
-    "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "category": "public.app-category.education", "icon": "build/icon.png", "identity": "-" },
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+    "files": [
+      "src/**/*"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "inkpad",
+        "name": "Inkpad Notebook",
+        "role": "Editor"
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.education",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "artifactName": "Inkpad-${version}-mac-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Inkpad-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": null
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
   }
 }
