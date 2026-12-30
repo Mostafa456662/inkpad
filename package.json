@@ -1,0 +1,24 @@
+{
+  "name": "inkpad",
+  "productName": "Inkpad",
+  "version": "1.0.0",
+  "description": "A tablet-first drawing and study notes app for Mac and Windows",
+  "main": "src/main.js",
+  "author": "Inkpad",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "electron test/e2e.js",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "app.inkpad.desktop",
+    "files": ["src/**/*"],
+    "fileAssociations": [{ "ext": "inkpad", "name": "Inkpad Notebook", "role": "Editor" }],
+    "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "category": "public.app-category.education", "icon": "build/icon.png", "identity": "-" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}
