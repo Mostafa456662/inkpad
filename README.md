@@ -4,6 +4,12 @@ A tablet-first drawing and study notes app for Mac and Windows.
 
 **[Download the latest version](https://github.com/Mostafa456662/inkpad/releases/latest)**
 
+| Your computer | File to download |
+| --- | --- |
+| Windows 10 or 11 | the one ending in `Windows.exe` |
+| Mac with Apple silicon (M1 or later) | the one ending in `Mac-Apple-Silicon.dmg` |
+| Mac with an Intel processor | the one ending in `Mac-Intel.dmg` |
+
 - Pressure-sensitive pen, highlighter, eraser and lasso selection
 - The pen's eraser tip and side button erase without switching tools
 - Draw a line, circle, ellipse, rectangle, square, triangle, diamond or arrow and hold still: it snaps clean. Keep the pen down to resize and turn it

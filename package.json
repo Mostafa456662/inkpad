@@ -11,7 +11,9 @@
     "postinstall": "node tools/pdfjs.js",
     "start": "electron .",
     "test": "sh test/all.sh",
-    "dist:mac": "electron-builder --mac",
+    "dist:mac": "npm run dist:mac-apple-silicon && npm run dist:mac-intel",
+    "dist:mac-apple-silicon": "electron-builder --mac --arm64 -c.mac.artifactName='Inkpad-${version}-Mac-Apple-Silicon.${ext}'",
+    "dist:mac-intel": "electron-builder --mac --x64 -c.mac.artifactName='Inkpad-${version}-Mac-Intel.${ext}'",
     "dist:win": "electron-builder --win"
   },
   "build": {
@@ -27,19 +29,10 @@
       }
     ],
     "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
+      "target": "dmg",
       "category": "public.app-category.education",
       "icon": "build/icon.png",
-      "identity": "-",
-      "artifactName": "Inkpad-${version}-mac-${arch}.${ext}"
+      "identity": "-"
     },
     "win": {
       "target": [
@@ -51,7 +44,7 @@
         }
       ],
       "icon": "build/icon.png",
-      "artifactName": "Inkpad-Setup-${version}.${ext}"
+      "artifactName": "Inkpad-${version}-Windows.${ext}"
     },
     "nsis": {
       "oneClick": false,

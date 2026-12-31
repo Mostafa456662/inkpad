@@ -28,4 +28,4 @@ jobs:
       - name: Add to the release
         if: github.ref_type == 'tag'
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release upload "$GITHUB_REF_NAME" dist/Inkpad-Setup-*.exe --clobber
+        run: gh release upload "$GITHUB_REF_NAME" dist/Inkpad-*-Windows.exe --clobber
